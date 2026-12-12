@@ -35,10 +35,13 @@ import {
   renderLens,
   renderLensJson,
   renderPlain,
+  renderVerify,
   worstBand,
   type Snapshot,
 } from "./plain.js";
 import { bandAtLeast, type RiskBand } from "./riskBands.js";
+import { E2B_SDK, E2B_SDK_PIN, RUN_SCHEMA, type RunEnvelope } from "./sandbox.js";
+import { parseSource, planVerify, runVerify, type VerifyPlan, type VerifySource } from "./verifyRun.js";
 
 // Some networks blackhole IPv6 (Node's fetch hangs while curl works);
 // prefer IPv4 first; undici's autoSelectFamily in api.ts covers the rest.
@@ -63,6 +66,7 @@ const HELP = `liquilens ${version}: LiquiLens in your terminal
 
 Usage: liquilens [options]
        liquilens lens <name, key or id> [--view <view>] [--as-of <date>] [--json] [--api <url>]
+       liquilens verify <ledger URL or file> [--sandbox] [--json]
 
 Runs an interactive dashboard when attached to a terminal; falls back to a
 plain table when piped. Data comes from public, no-auth LiquiLens endpoints.
@@ -95,9 +99,21 @@ Ontology lens (one-shot):
   --as-of <date>     read the name and the view on YYYY-MM-DD
   --json             the payload the API served, unchanged
 
+Published ledger check (one-shot):
+  verify <source>    re-check the hash chain of a published as-published ledger
+                     (one {day, payload, prev_hash, hash} record per line) from an
+                     https:// URL or a local file. Hash chain only: signatures,
+                     anchors and the figures themselves are not checked.
+  --sandbox          re-read the URL and re-run the check in a fresh E2B sandbox
+                     whose egress is limited to that URL's host. Needs
+                     E2B_API_KEY and ${E2B_SDK}@${E2B_SDK_PIN} installed next to
+                     liquilens; without the key the check runs here and says so.
+  --json             the run envelope (${RUN_SCHEMA})
+
 Environment:
   LIQUILENS_API      same as --api
   HTTPS_PROXY        honored for all requests (CONNECT proxy)
+  E2B_API_KEY        enables verify --sandbox; read from the environment only
 
 Keys (interactive): ↑↓/jk select · ⏎ detail · t region · s sort · / filter ·
                     r refresh · q quit
@@ -105,7 +121,9 @@ Exit codes: 0 ok · 1 no data (API down and no cache) · 2 bad usage ·
             3 --fail-on threshold breached ·
             4 --fail-on could not evaluate the board (tiers paused or detailed inputs unavailable)
             lens: 0 answered (resolved, ambiguous or not found) · 1 the API
-            could not answer (unreachable, an error, or no context route)`;
+            could not answer (unreachable, an error, or no context route)
+            verify: 0 chain intact · 1 could not read or run · 2 bad usage ·
+            3 chain broken`;
 
 function fail(msg: string, code: number): never {
   process.stderr.write(`liquilens: ${msg}\n`);
@@ -118,6 +136,7 @@ interface Args {
   failOn: RiskBand | null;
   record: boolean;
   lens: { query: string; view: LensView; asOf: string | null } | null;
+  verify?: { source: VerifySource; plan: VerifyPlan } | null;
 }
 
 /** A calendar date written YYYY-MM-DD (no rollover: 2026-02-30 is refused). */
@@ -136,6 +155,7 @@ export function parseArgs(
   let regionExplicit = false;
   let failOn: RiskBand | null = null;
   let record = false;
+  if (argv[0] === "verify") return parseVerifyArgs(argv.slice(1));
   const lens = argv[0] === "lens";
   let query: string | null = null;
   let view: LensView = "summary";
@@ -237,6 +257,31 @@ export function parseArgs(
   return { mode: mode ?? (isTTY ? "tui" : "plain"), region, failOn, record, lens: null };
 }
 
+function parseVerifyArgs(argv: string[]): Args | { exit: string } {
+  let json = false;
+  let sandbox = false;
+  let text: string | null = null;
+  for (const arg of argv) {
+    if (arg === "-h" || arg === "--help") return { exit: HELP };
+    else if (arg === "--json") json = true;
+    else if (arg === "--plain") json = false;
+    else if (arg === "--sandbox") sandbox = true;
+    else if (arg.startsWith("-")) fail(`verify takes --sandbox, --json or --plain, not "${arg}" (try --help)`, 2);
+    else if (text !== null) fail("verify takes one ledger URL or file", 2);
+    else text = arg;
+  }
+  if (!text) fail("verify needs a published ledger URL or a file, as in liquilens verify https://host/ledger.jsonl", 2);
+  let source: VerifySource;
+  let plan: VerifyPlan;
+  try {
+    source = parseSource(text);
+    plan = planVerify(source, sandbox);
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err), 2);
+  }
+  return { mode: json ? "json" : "plain", region: "in", failOn: null, record: false, lens: null, verify: { source, plan } };
+}
+
 async function snapshotOnce(region: Region): Promise<Snapshot> {
   if (region === "us") {
     try {
@@ -300,7 +345,18 @@ if ("exit" in parsed) {
   process.exit(0);
 }
 
-if (parsed.lens) {
+if (parsed.verify) {
+  const { source, plan } = parsed.verify;
+  if (plan.note) process.stderr.write(`liquilens: ${plan.note}\n`);
+  let run: RunEnvelope;
+  try {
+    run = await runVerify(source, plan, version);
+  } catch (err) {
+    fail(`could not verify ${source.kind === "url" ? source.url : source.path} (${err instanceof Error ? err.message : String(err)})`, 1);
+  }
+  console.log(parsed.mode === "json" ? JSON.stringify(run, null, 2) : renderVerify(run));
+  if (run.result.intact !== true) process.exit(3);
+} else if (parsed.lens) {
   let answer: LensAnswer;
   try {
     answer = await lookupContext(parsed.lens.query, parsed.lens.view, parsed.lens.asOf);
