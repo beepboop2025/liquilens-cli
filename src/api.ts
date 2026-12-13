@@ -261,6 +261,44 @@ async function getJson<T>(path: string): Promise<T> {
   throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
 }
 
+export const MAX_LEDGER_BYTES = 50_000_000;
+
+class TooLarge extends Error {}
+
+/**
+ * Read a published file's exact bytes (for `verify`): retries like getJson,
+ * refuses anything larger than MAX_LEDGER_BYTES, and sends no product-surface
+ * header because the host may not be a LiquiLens API.
+ */
+export async function fetchBytes(url: string): Promise<Uint8Array> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < RETRIES; attempt++) {
+    try {
+      const res = await fetchImpl(url, {
+        dispatcher,
+        signal: AbortSignal.timeout(30_000),
+        headers: { "user-agent": `liquilens-cli/${clientVersion}` },
+      });
+      if (res.status === 429 || res.status >= 500) {
+        lastErr = new HttpError(res.status, url);
+      } else if (!res.ok) {
+        throw new HttpError(res.status, url);
+      } else {
+        const tooLarge = new TooLarge(`${url} is larger than ${MAX_LEDGER_BYTES} bytes`);
+        if (Number(res.headers.get("content-length") ?? "0") > MAX_LEDGER_BYTES) throw tooLarge;
+        const body = new Uint8Array(await res.arrayBuffer());
+        if (body.byteLength > MAX_LEDGER_BYTES) throw tooLarge;
+        return body;
+      }
+    } catch (err) {
+      if (err instanceof TooLarge || err instanceof HttpError) throw err;
+      lastErr = err;
+    }
+    if (attempt < RETRIES - 1) await sleep(500 * 2 ** attempt);
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+}
+
 export const fetchBoard = () => getJson<Board>("/api/failure-radar/board");
 export const fetchUSBoard = () => getJson<USBoard>("/api/us-radar/board");
 export const fetchRegime = () =>

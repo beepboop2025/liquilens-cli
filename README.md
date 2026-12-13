@@ -51,6 +51,7 @@ liquilens               # India board
 liquilens --region us   # US board
 liquilens --record      # evidence status and eligibility, all markets
 liquilens lens "IDBI Bank Ltd"   # where each product holds data about it
+liquilens verify ./mfi_watchlist.jsonl   # re-check a published ledger's hash chain
 ```
 
 From a source checkout:
@@ -187,6 +188,45 @@ is live; the resolve step is live today. Until then `lens` resolves the
 query, then exits 1 saying the API release does not serve the context
 route.
 
+## Checking a published ledger
+
+```bash
+liquilens verify ./mfi_watchlist.jsonl                       # a copy you downloaded
+liquilens verify https://<host>/<path>/mfi_watchlist.jsonl --json
+E2B_API_KEY=... liquilens verify https://<host>/<path>/mfi_watchlist.jsonl --sandbox
+```
+
+`verify` re-checks the hash chain of an as-published ledger: one
+`{day, payload, prev_hash, hash}` record per line, each hash a SHA-256 over
+the record's day, payload and predecessor, chained from 64 zeros. It reports
+the first record that was altered, reordered, dropped or repeated, and a
+SHA-256 receipt of the exact bytes it read. It re-serialises records exactly
+as the Python publisher does (sorted keys, `\uXXXX` escapes, Python float
+text, `NaN` and `Infinity` kept), so a valid ledger never fails on formatting.
+
+It checks the chain only. Operator signatures and OpenTimestamps anchors are
+not checked, and an intact chain says nothing about whether the figures in it
+are right. The CLI ships no ledger URL: pass the address the publisher states.
+
+`--sandbox` re-reads the URL and re-runs the check in a fresh
+[E2B](https://e2b.dev) sandbox, using the same pattern as the shared LiquiLens
+sandbox core: a short Python program with its parameters bound in as JSON,
+the SHA-256 of that exact program in the result, outbound traffic limited to
+the URL's host, no packages, and the sandbox killed on every path. It needs
+`E2B_API_KEY` (read from the environment only, never written anywhere and
+never passed to the program) and the E2B SDK installed next to liquilens:
+
+```bash
+npm install --global liquilens @e2b/code-interpreter@2.9.1
+```
+
+Without `E2B_API_KEY`, `--sandbox` says so on stderr and checks on this
+machine; `--json` then shows `"executed_in": "local-node"`. Both paths print
+the same run envelope (`financial-evidence.e2b-run.v1`): job, program SHA-256,
+parameters, hosts, where it ran, both clocks, the verdict and the receipt.
+A sandbox run reads `https://` only; a local file is checked without
+`--sandbox`.
+
 ## Keys
 
 | key | action |
@@ -237,11 +277,15 @@ keeps no copy.
 answer (unreachable, an HTTP error, or an API release without the context
 route) · 2 bad usage
 
+`verify`: 0 chain intact · 1 could not read the ledger or run the check ·
+2 bad usage · 3 chain broken
+
 ## Config
 
 - `--api <url>` or `LIQUILENS_API`: API host (default
   `https://api.liquilens.in`), e.g. a local backend on `:8000`.
 - `HTTPS_PROXY`: standard CONNECT proxy, honored by all requests.
+- `E2B_API_KEY`: enables `verify --sandbox`. Read from the environment only.
 
 ## Where things live
 
@@ -254,4 +298,8 @@ route) · 2 bad usage
   drift across quarters, ranks don't).
 - `src/plain.ts`: `--plain` / `--json` renderers + `--fail-on` band logic, and
   the lens renderers (`renderLens`, `renderLensJson`).
+- `src/verify.ts`: the ledger chain check, with Python-identical JSON
+  re-serialisation (tested against ledgers written by Python).
+- `src/sandbox.ts`: the E2B job (program, egress allowlist, run envelope).
+  `src/verifyRun.ts`: chooses the sandbox or this machine for `verify`.
 - `src/App.tsx`: the Ink UI. `src/cli.tsx`: entry point + arg parsing.
