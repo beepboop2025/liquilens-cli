@@ -7,11 +7,16 @@ import {
 
 export const DEFAULT_API = "https://api.liquilens.in";
 
-let apiBase = process.env.LIQUILENS_API ?? DEFAULT_API;
+function cleanBase(url: string): string {
+  return url.trim().replace(/\/+$/, "");
+}
+
+// The environment gets the same tidy-up as --api, and an empty value is no value.
+let apiBase = cleanBase(process.env.LIQUILENS_API ?? "") || DEFAULT_API;
 let clientVersion = "dev";
 
 export function setApiBase(url: string): void {
-  apiBase = url.replace(/\/+$/, "");
+  apiBase = cleanBase(url);
 }
 
 export function getApiBase(): string {
@@ -223,6 +228,46 @@ export interface EvidenceMarketsResponse {
   markets: EvidenceMarket[];
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** An India board a view can show: a list of rows, each one an object. */
+export function isBoard(value: unknown): value is Board {
+  return isRecord(value) && Array.isArray(value.rows) && value.rows.every(isRecord);
+}
+
+/** A US board a view can show: its rows, and the universe and source they are read against. */
+export function isUSBoard(value: unknown): value is USBoard {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.board) &&
+    value.board.every(isRecord) &&
+    isRecord(value.universe) &&
+    isRecord(value.provenance)
+  );
+}
+
+/** A regime answer a view can show. One that says it is unavailable needs nothing else. */
+export function isRegime(value: unknown): value is MarketRegime {
+  if (!isRecord(value)) return false;
+  return !value.available || (typeof value.regime === "string" && typeof value.log_sr_now === "number");
+}
+
+/** What a saved India snapshot must hold before it stands in for the live board. */
+export function isSavedIndia(value: unknown): value is { board: Board; regime: MarketRegime | null } {
+  return isRecord(value) && isBoard(value.board) && (value.regime == null || isRegime(value.regime));
+}
+
+// A 200 is not yet an answer: a proxy or a half-deployed API can send one
+// without a board in it. Such a body is a failed attempt, so it is retried,
+// then the saved board is used, and it never replaces that saved board.
+const READABLE: Record<string, (value: unknown) => boolean> = {
+  "/api/failure-radar/board": isBoard,
+  "/api/us-radar/board": isUSBoard,
+  "/api/public-signals/market-regime": isRegime,
+};
+
 const RETRIES = 3;
 const ATTEMPT_TIMEOUT_MS = 15_000;
 
@@ -250,7 +295,9 @@ async function getJson<T>(path: string): Promise<T> {
       } else if (!res.ok) {
         throw new HttpError(res.status, path, await res.json().catch(() => undefined));
       } else {
-        return (await res.json()) as T;
+        const body: unknown = await res.json();
+        if (READABLE[path]?.(body) === false) throw new Error(`unexpected answer from ${path}`);
+        return body as T;
       }
     } catch (err) {
       if (err instanceof Error && err.message.startsWith("HTTP 4")) throw err;
@@ -360,10 +407,6 @@ export type LensAnswer =
       /** Set when the query resolved but the context route knows no object with that id. */
       context: OntologyNotFound | null;
     };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /**
  * A 404 from the context route that says no object has `id`. An API release

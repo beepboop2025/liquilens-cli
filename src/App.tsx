@@ -6,6 +6,8 @@ import {
   fetchRegime,
   fetchUSBoard,
   hasRadarDetail,
+  isSavedIndia,
+  isUSBoard,
   probabilities,
   probabilityChange,
   type Board,
@@ -432,6 +434,7 @@ export default function App({ initialRegion = "in" }: { initialRegion?: Region }
         }
         const cached = loadCached<{ board: Board; regime: MarketRegime | null }>(
           "in",
+          isSavedIndia,
         );
         if (cached) {
           setBoard(cached.data.board);
@@ -457,7 +460,7 @@ export default function App({ initialRegion = "in" }: { initialRegion?: Region }
       })
       .catch((err) => {
         if (seq !== loadSeq.current) return;
-        const cached = loadCached<USBoard>("us");
+        const cached = loadCached<USBoard>("us", isUSBoard);
         if (cached) {
           setUsBoard(cached.data);
           setStaleFrom((s) => ({ ...s, us: cached.savedAt }));
