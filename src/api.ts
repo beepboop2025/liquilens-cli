@@ -4,8 +4,11 @@ import {
   EnvHttpProxyAgent,
   type Dispatcher,
 } from "undici";
+import { readInstrument, type Instrument } from "./instrument.js";
 
 export const DEFAULT_API = "https://api.liquilens.in";
+/** The website, which publishes the sample's shapes and words. */
+const SITE = (process.env.LIQUILENS_SITE ?? "https://liquilens.in").replace(/\/+$/, "");
 
 let apiBase = process.env.LIQUILENS_API ?? DEFAULT_API;
 let clientVersion = "dev";
@@ -230,11 +233,11 @@ function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-async function getJson<T>(path: string): Promise<T> {
+async function getJson<T>(path: string, base = apiBase): Promise<T> {
   let lastErr: unknown;
   for (let attempt = 0; attempt < RETRIES; attempt++) {
     try {
-      const res = await fetchImpl(`${apiBase}${path}`, {
+      const res = await fetchImpl(`${base}${path}`, {
         dispatcher,
         signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
         // These identify the product surface, not the person or machine. The
@@ -269,6 +272,8 @@ export const fetchNews = (slug: string) =>
   getJson<NewsSignal>(`/api/public-signals/news/${encodeURIComponent(slug)}`);
 export const fetchEvidenceMarkets = () =>
   getJson<EvidenceMarketsResponse>("/api/evidence/markets");
+export const fetchInstrument = async (): Promise<Instrument> =>
+  readInstrument(await getJson<unknown>("/sample/instrument.json", SITE));
 
 // ---------------------------------------------------------------------------
 // Ontology lens: identity and routing for one name, key or id. Never evidence.

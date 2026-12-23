@@ -4,9 +4,12 @@ import { createRequire } from "node:module";
 import React from "react";
 import { render } from "ink";
 import App from "./App.js";
+import SampleApp from "./SampleApp.js";
+import { readInstrument, renderInstrument, yearAt, type Instrument } from "./instrument.js";
 import {
   fetchBoard,
   fetchEvidenceMarkets,
+  fetchInstrument,
   fetchRegime,
   fetchUSBoard,
   lookupContext,
@@ -62,6 +65,7 @@ setClientVersion(version);
 const HELP = `liquilens ${version}: LiquiLens in your terminal
 
 Usage: liquilens [options]
+       liquilens sample [--year <year>] [--plain] [--json]
        liquilens lens <name, key or id> [--view <view>] [--as-of <date>] [--json] [--api <url>]
 
 Runs an interactive dashboard when attached to a terminal; falls back to a
@@ -83,6 +87,14 @@ Options:
   -h, --help         show this help
   -v, --version      show version
 
+Sample (interactive in a terminal):
+  sample             one co-operative bank under everything that reaches it:
+                     world markets, India's money, its district's weather and
+                     its own accounts, 26 years on one clock. Shapes and words,
+                     never a score. The same instrument is at
+                     liquilens.in/sample/
+  --year <year>      open on a year, as in 2008-09
+
 Ontology lens (one-shot):
   lens <query>       resolve a name, any key (CIN, LEI, ISIN, CUSIP, slug) or a
                      canonical id, then print the object's identity, keys,
@@ -101,6 +113,7 @@ Environment:
 
 Keys (interactive): ↑↓/jk select · ⏎ detail · t region · s sort · / filter ·
                     r refresh · q quit
+                    in the sample: ←→ move · space play · 1-8 stories · q quit
 Exit codes: 0 ok · 1 no data (API down and no cache) · 2 bad usage ·
             3 --fail-on threshold breached ·
             4 --fail-on could not evaluate the board (tiers paused or detailed inputs unavailable)
@@ -118,6 +131,7 @@ interface Args {
   failOn: RiskBand | null;
   record: boolean;
   lens: { query: string; view: LensView; asOf: string | null } | null;
+  sample: { year: string | null } | null;
 }
 
 /** A calendar date written YYYY-MM-DD (no rollover: 2026-02-30 is refused). */
@@ -137,11 +151,13 @@ export function parseArgs(
   let failOn: RiskBand | null = null;
   let record = false;
   const lens = argv[0] === "lens";
+  const sample = argv[0] === "sample";
+  let year: string | null = null;
   let query: string | null = null;
   let view: LensView = "summary";
   let viewExplicit = false;
   let asOf: string | null = null;
-  for (let i = lens ? 1 : 0; i < argv.length; i++) {
+  for (let i = lens || sample ? 1 : 0; i < argv.length; i++) {
     const arg = argv[i]!;
     switch (arg) {
       case "-h":
@@ -189,6 +205,12 @@ export function parseArgs(
         viewExplicit = true;
         break;
       }
+      case "--year": {
+        const y = argv[++i];
+        if (!y || !/^\d{4}(-\d{2})?$/.test(y)) fail(`--year must be a year written 2008-09 or 2008, got "${y ?? ""}"`, 2);
+        year = y;
+        break;
+      }
       case "--as-of": {
         const d = argv[++i];
         if (!d || !isDay(d)) fail(`--as-of must be a date written YYYY-MM-DD, got "${d ?? ""}"`, 2);
@@ -205,6 +227,12 @@ export function parseArgs(
         fail(`unknown option "${arg}" (try --help)`, 2);
     }
   }
+  if (!sample && year !== null) fail("--year works with sample only (try --help)", 2);
+  if (sample) {
+    if (regionExplicit || record || failOn || viewExplicit || asOf !== null)
+      fail("sample takes --year, --plain or --json only", 2);
+    return { mode: mode ?? (isTTY ? "tui" : "plain"), region, failOn, record, lens: null, sample: { year } };
+  }
   if (!lens && (viewExplicit || asOf !== null))
     fail("--view and --as-of work with lens only (try --help)", 2);
   if (lens) {
@@ -219,6 +247,7 @@ export function parseArgs(
       failOn,
       record,
       lens: { query: text, view, asOf },
+      sample: null,
     };
   }
   if (failOn && region === "us")
@@ -234,7 +263,23 @@ export function parseArgs(
     fail("--record cannot be combined with --fail-on; evidence eligibility is not a risk band", 2);
   if (record && mode === null) mode = "plain";
   if (failOn && mode === null) mode = "plain";
-  return { mode: mode ?? (isTTY ? "tui" : "plain"), region, failOn, record, lens: null };
+  return { mode: mode ?? (isTTY ? "tui" : "plain"), region, failOn, record, lens: null, sample: null };
+}
+
+/** The sample as the site serves it now, or the last copy kept when the site can't be reached. */
+async function sampleOnce(): Promise<Instrument> {
+  try {
+    const it = await fetchInstrument();
+    saveCached<Instrument>("sample", it);
+    return it;
+  } catch (err) {
+    const cached = loadCached<unknown>("sample");
+    if (cached) {
+      process.stderr.write(`liquilens: could not reach liquilens.in; showing the copy kept ${describeAge(ageMinutes(cached.savedAt))}\n`);
+      return readInstrument(cached.data);
+    }
+    return fail(`could not read the sample from liquilens.in (${err instanceof Error ? err.message : String(err)})`, 1);
+  }
 }
 
 async function snapshotOnce(region: Region): Promise<Snapshot> {
@@ -300,7 +345,14 @@ if ("exit" in parsed) {
   process.exit(0);
 }
 
-if (parsed.lens) {
+if (parsed.sample) {
+  const it = await sampleOnce();
+  const at = parsed.sample.year === null ? it.opens_at : yearAt(it, parsed.sample.year);
+  if (at === null) fail(`${parsed.sample.year} is not on the sample's clock, which runs from ${it.years[0]} to ${it.years[it.years.length - 1]}`, 2);
+  if (parsed.mode === "json") console.log(JSON.stringify(it, null, 2));
+  else if (parsed.mode === "tui") render(<SampleApp it={it} start={at} />);
+  else console.log(renderInstrument(it, at, process.stdout.columns ?? 110));
+} else if (parsed.lens) {
   let answer: LensAnswer;
   try {
     answer = await lookupContext(parsed.lens.query, parsed.lens.view, parsed.lens.asOf);
