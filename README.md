@@ -81,13 +81,14 @@ liquilens
   API served, unchanged.
 - **`--fail-on amber|red`**: alerting for cron/CI. Exits 3 when any Indian
   institution is at/above the band, 0 when all are below it, and 4 when the
-  tiers are paused or the board lacks the detailed inputs for a comparison.
+  tiers are paused, the board lacks the detailed inputs for a comparison, or
+  only a saved board could be read. A breach on a saved board still exits 3.
   On the US board, scores are within-quarter percentile ranks,
   a relative leaderboard, so an absolute threshold would always fire.
 
 ```bash
 # cron: mail me the board when something turns red, and say so when the
-# check could not run (4 = review tiers paused, 1 = no data)
+# check could not run (4 = tiers paused or the live API gave no board, 1 = no data)
 liquilens --fail-on red > /tmp/board.txt
 case $? in
   0) ;;
@@ -203,8 +204,9 @@ whether RBI lists a company, or whether its registration has ended, use the
 
 - **Retries**: 3 attempts with backoff on network errors, 429s and 5xx.
 - **Offline cache**: every good board is snapshotted per region (atomic write,
-  XDG cache dir; `%LOCALAPPDATA%` on Windows). If the API is unreachable you
-  get the cached board under an offline banner that states its age.
+  XDG cache dir; `%LOCALAPPDATA%` on Windows). If the API is unreachable, or
+  answers with something that holds no board, you get the cached board under an
+  offline banner that states its age, and the cached board is kept.
   Exit 1 only when there is no data at all.
 - **Networks**: IPv4-first DNS plus undici `autoSelectFamily` (fast Happy
   Eyeballs), so it works on IPv6-blackholed *and* IPv6-only networks. `HTTPS_PROXY`
@@ -230,7 +232,8 @@ keeps no copy.
 ## Exit codes
 
 0 ok · 1 no data (API down, no cache) · 2 bad usage · 3 `--fail-on` breached ·
-4 `--fail-on` could not evaluate the board (tiers paused or detailed inputs unavailable)
+4 `--fail-on` could not evaluate the board (tiers paused, detailed inputs
+unavailable, or the live API gave no board)
 
 `lens`: 0 answered (resolved, ambiguous or not found) · 1 the API could not
 answer (unreachable, an HTTP error, or an API release without the context

@@ -35,11 +35,15 @@ export function saveCached<T>(region: Region, data: T): void {
   }
 }
 
-export function loadCached<T>(region: Region): CachedEntry<T> | null {
+/** The saved entry, or null when there is none, it is corrupt, or `readable` refuses its data. */
+export function loadCached<T>(
+  region: Region,
+  readable: (data: unknown) => boolean = () => true,
+): CachedEntry<T> | null {
   try {
     const raw = fs.readFileSync(cacheFile(region), "utf8");
     const entry = JSON.parse(raw) as CachedEntry<T>;
-    if (!entry?.data || !entry.savedAt) return null;
+    if (!entry?.data || !entry.savedAt || !readable(entry.data)) return null;
     return entry;
   } catch {
     return null;
