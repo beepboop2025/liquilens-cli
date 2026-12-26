@@ -181,11 +181,10 @@ check `status` (`resolved`, `ambiguous` or `not_found`). The JSON is the
 context (`liquilens.ontology-context.v1`) when the query resolved, else the
 resolve answer (`liquilens.ontology-service.v1`).
 
-**Status (22 Nov 2026):** works once the LiquiLens API release that serves
-the context route (`/api/experimental/v1/ontology/objects/{id}/context`)
-is live; the resolve step is live today. Until then `lens` resolves the
-query, then exits 1 saying the API release does not serve the context
-route.
+**Resolved is not registered.** `resolved` only says that the name is
+known. A lender whose registration RBI has cancelled resolves too. To see
+whether RBI lists a company, or whether its registration has ended, use the
+[lender check](https://liquilens.in/lender-check/).
 
 ## Keys
 
