@@ -14,6 +14,28 @@ each product in the family (LiquiLens, Seiche, Undertow, Palimpsest) holds
 data about one institution, place, instrument or event. See
 [The ontology lens](#the-ontology-lens).
 
+## See it on one bank
+
+```bash
+npx liquilens sample
+```
+
+![The sample in a terminal: nine lines from world markets to one bank's loans, 26 years wide, with the pointer on 2015-16](docs/sample.png)
+
+One co-operative bank under everything that reaches it: world markets, India's
+money, its district's weather and its own accounts, 26 years on one clock.
+Arrow keys move the pointer, space plays the years, and 1 to 8 jump to a year
+with a story. `--year 2008-09` opens on a year, `--plain` prints it once
+without colour, and `--json` prints the file behind it.
+
+It reads one small file from [liquilens.in/sample](https://liquilens.in/sample/),
+where the full version lives with its tests, sources and dates. Heights are
+rounded to eight steps and years are told in words, so it shows the shape of
+the record and never a score. Without a connection it shows the last copy it
+kept and says so.
+
+## The boards
+
 Layout of the India board while review tiers are paused (values elided):
 
 ```
@@ -77,6 +99,8 @@ liquilens
   `validated_backtest_eligible` and `real_money_eligible`; add `--json` to
   preserve the served `/api/evidence/markets` payload exactly. It cannot be
   combined with `--region` or `--fail-on`.
+- **`sample`**: one bank under everything that reaches it, played on one
+  clock; see [See it on one bank](#see-it-on-one-bank).
 - **`lens <query>`**: one-shot ontology lens for one name, key or id; see
   [The ontology lens](#the-ontology-lens). `--json` prints the payload the
   API served, unchanged.
@@ -182,11 +206,10 @@ check `status` (`resolved`, `ambiguous` or `not_found`). The JSON is the
 context (`liquilens.ontology-context.v1`) when the query resolved, else the
 resolve answer (`liquilens.ontology-service.v1`).
 
-**Status (22 Nov 2026):** works once the LiquiLens API release that serves
-the context route (`/api/experimental/v1/ontology/objects/{id}/context`)
-is live; the resolve step is live today. Until then `lens` resolves the
-query, then exits 1 saying the API release does not serve the context
-route.
+**Resolved is not registered.** `resolved` only says that the name is
+known. A lender whose registration RBI has cancelled resolves too. To see
+whether RBI lists a company, or whether its registration has ended, use the
+[lender check](https://liquilens.in/lender-check/).
 
 ## Checking a published ledger
 
@@ -266,7 +289,8 @@ analytics. API requests carry the aggregate product-surface label `cli` so the
 service can count successful board reads. Arguments, filters, cache contents,
 and machine details are never sent as analytics. `lens` sends the name, key
 or id you look up to the API, because that text is the lookup itself; the CLI
-keeps no copy.
+keeps no copy. `sample` asks the website for one public file and sends nothing
+else.
 
 ## Exit codes
 
@@ -284,6 +308,8 @@ route) · 2 bad usage
 
 - `--api <url>` or `LIQUILENS_API`: API host (default
   `https://api.liquilens.in`), e.g. a local backend on `:8000`.
+- `LIQUILENS_SITE`: website that serves the sample's file (default
+  `https://liquilens.in`).
 - `HTTPS_PROXY`: standard CONNECT proxy, honored by all requests.
 - `E2B_API_KEY`: enables `verify --sandbox`. Read from the environment only.
 
@@ -302,4 +328,6 @@ route) · 2 bad usage
   re-serialisation (tested against ledgers written by Python).
 - `src/sandbox.ts`: the E2B job (program, egress allowlist, run envelope).
   `src/verifyRun.ts`: chooses the sandbox or this machine for `verify`.
-- `src/App.tsx`: the Ink UI. `src/cli.tsx`: entry point + arg parsing.
+- `src/instrument.ts`: the sample's file, its checks and its plain renderer.
+- `src/App.tsx`: the Ink UI. `src/SampleApp.tsx`: the sample's. `src/cli.tsx`:
+  entry point + arg parsing.
