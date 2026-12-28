@@ -12,7 +12,10 @@ function cacheDir(): string {
   return path.join(os.homedir(), ".cache", "liquilens");
 }
 
-function cacheFile(region: Region): string {
+/** A saved board, or the sample's shapes. */
+type Kept = Region | "sample";
+
+function cacheFile(region: Kept): string {
   return path.join(cacheDir(), `last-${region}.json`);
 }
 
@@ -21,7 +24,7 @@ export interface CachedEntry<T> {
   savedAt: string; // ISO timestamp
 }
 
-export function saveCached<T>(region: Region, data: T): void {
+export function saveCached<T>(region: Kept, data: T): void {
   try {
     const file = cacheFile(region);
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -37,7 +40,7 @@ export function saveCached<T>(region: Region, data: T): void {
 
 /** The saved entry, or null when there is none, it is corrupt, or `readable` refuses its data. */
 export function loadCached<T>(
-  region: Region,
+  region: Kept,
   readable: (data: unknown) => boolean = () => true,
 ): CachedEntry<T> | null {
   try {

@@ -1,6 +1,6 @@
 {
   "name": "liquilens",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "LiquiLens in your terminal: research boards for Indian lenders and FDIC-scored US banks from public filings, plus the ontology lens. No keys needed.",
   "license": "SEE LICENSE IN LICENSE.md",
   "homepage": "https://liquilens.in/developers/",
@@ -37,7 +37,7 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsc && node dist/cli.js",
-    "test": "tsc && node --test dist/cache.test.js dist/cli.test.js dist/format.test.js dist/lens.test.js dist/paused.test.js dist/record.test.js dist/riskBands.test.js dist/us.test.js",
+    "test": "tsc && node --test dist/cache.test.js dist/cli.test.js dist/format.test.js dist/instrument.test.js dist/lens.test.js dist/paused.test.js dist/record.test.js dist/riskBands.test.js dist/us.test.js",
     "prepare": "tsc"
   },
   "publishConfig": {
