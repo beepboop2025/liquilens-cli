@@ -16,6 +16,8 @@ import {
   setApiBase,
   setClientVersion,
   getApiBase,
+  isSavedIndia,
+  isUSBoard,
   DEFAULT_API,
   LENS_VIEWS,
   type Board,
@@ -86,7 +88,8 @@ Options:
   --fail-on <band>   exit 3 if any institution is at/above band (amber|red).
                      India board only; the US board is a relative leaderboard.
                      Implies --plain unless --json is given. For cron/CI alerts.
-                     Exits 4 if tiers are paused or detailed inputs are unavailable.
+                     Exits 4 if tiers are paused, detailed inputs are unavailable,
+                     or only a saved board could be read and it shows no breach.
   --api <url>        API host (default ${DEFAULT_API}; env LIQUILENS_API)
   -h, --help         show this help
   -v, --version      show version
@@ -132,7 +135,8 @@ Keys (interactive): ↑↓/jk select · ⏎ detail · t region · s sort · / fi
                     in the sample: ←→ move · space play · 1-8 stories · q quit
 Exit codes: 0 ok · 1 no data (API down and no cache) · 2 bad usage ·
             3 --fail-on threshold breached ·
-            4 --fail-on could not evaluate the board (tiers paused or detailed inputs unavailable)
+            4 --fail-on could not evaluate the board (tiers paused, detailed inputs
+              unavailable, or the live API gave no board)
             lens: 0 answered (resolved, ambiguous or not found) · 1 the API
             could not answer (unreachable, an error, or no context route)
             verify: 0 chain intact · 1 could not read or run · 2 bad usage ·
@@ -334,7 +338,7 @@ async function snapshotOnce(region: Region): Promise<Snapshot> {
       saveCached<USBoard>("us", board);
       return { region: "us", board, stale: null };
     } catch (err) {
-      const cached = loadCached<USBoard>("us");
+      const cached = loadCached<USBoard>("us", isUSBoard);
       if (cached) {
         return {
           region: "us",
@@ -364,7 +368,7 @@ async function snapshotOnce(region: Region): Promise<Snapshot> {
     });
     return { region: "in", board: boardRes.value, regime, stale: null };
   }
-  const cached = loadCached<{ board: Board; regime: MarketRegime | null }>("in");
+  const cached = loadCached<{ board: Board; regime: MarketRegime | null }>("in", isSavedIndia);
   if (cached) {
     return {
       region: "in",
@@ -389,6 +393,7 @@ if ("exit" in parsed) {
   console.log(parsed.exit);
   process.exit(0);
 }
+if (!/^https?:\/\//.test(getApiBase())) fail("LIQUILENS_API needs an http(s):// URL", 2);
 
 if (parsed.verify) {
   const { source, plan } = parsed.verify;
@@ -458,6 +463,15 @@ if (parsed.verify) {
         `liquilens: --fail-on ${parsed.failOn} breached\n`,
       );
       process.exit(3);
+    }
+    if (snap.stale) {
+      // A breach on a saved board still alerts, but a saved board with no breach says
+      // nothing about today, so it is not a pass either.
+      process.stderr.write(
+        `liquilens: --fail-on ${parsed.failOn} not evaluated: the live API gave no board; ` +
+          `the saved one is from ${snap.stale.description} and shows no breach\n`,
+      );
+      process.exit(4);
     }
   }
 }
