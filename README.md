@@ -211,6 +211,22 @@ known. A lender whose registration RBI has cancelled resolves too. To see
 whether RBI lists a company, or whether its registration has ended, use the
 [lender check](https://liquilens.in/lender-check/).
 
+## Data files
+
+Want the tables themselves? Five of them are for sale as ready files, in Excel and CSV. Each one costs US$99 once
+(Rs 4,900 plus GST in India), and all five cost US$299 (Rs 14,900 plus GST). There's no subscription.
+
+| File | What's in it |
+|---|---|
+| [US bank failures](https://liquilens.in/datasets/us-bank-failures/) | Every failure since 1934, and the yearly figures the failed banks filed since 1984 |
+| [Indian bank accounts](https://liquilens.in/datasets/india-bank-accounts/) | Yearly accounts of India's banks since 2014, with the figures that were corrected later |
+| [Cards in India](https://liquilens.in/datasets/india-card-payments/) | Cards and card payments by bank and month, since March 2022 |
+| [US Treasury auctions](https://liquilens.in/datasets/us-treasury-auctions/) | Every auction since 1979, with what each kind of buyer took since 2000 |
+| [US ETFs and their trading firms](https://liquilens.in/datasets/us-etf-dependence/) | How many firms create and redeem each ETF's shares, and how much the largest one does |
+
+Twelve rows of each file, every column and all sources are on its page, free and without an account. A file is for one
+person, who may publish findings and charts from it with a credit. Use in a product needs a [written licence](https://liquilens.in/datasets/).
+
 ## Keys
 
 | key | action |
