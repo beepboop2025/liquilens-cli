@@ -22,6 +22,8 @@ import {
   sortUSRows,
 } from "./format.js";
 import { pausedLine, riskBand, tiersPublished, usRiskBandByRank, type RiskBand } from "./riskBands.js";
+import type { RunEnvelope } from "./sandbox.js";
+import type { ChainReport } from "./verify.js";
 
 export interface StaleInfo {
   savedAt: string;
@@ -327,4 +329,31 @@ export function renderLens(answer: LensAnswer): string {
 /** The payload the API served, exactly: the context when the query resolved, else the resolve answer. */
 export function renderLensJson(answer: LensAnswer): string {
   return JSON.stringify(answer.context ?? answer.resolve, null, 2);
+}
+
+/** `verify` as plain text. The envelope (--json) carries the same facts. */
+export function renderVerify(run: RunEnvelope): string {
+  const r = run.result as Partial<ChainReport> & { source?: Record<string, unknown> };
+  const source = r.source ?? {};
+  const where =
+    run.executed_in === "e2b-sandbox"
+      ? `E2B sandbox ${run.sandbox_id ?? "(id not reported)"}, egress limited to ${run.hosts.join(", ")}`
+      : "this machine (no sandbox isolation)";
+  const days = r.first_day ? ` · days ${r.first_day} to ${r.last_day}` : "";
+  const lines = [
+    "LIQUILENS · PUBLISHED LEDGER CHECK",
+    "Hash chain only; operator signatures and anchors are not checked here.",
+    "",
+    `source: ${String(source.url ?? source.path ?? "unknown")}`,
+    `  sha256 ${String(source.sha256 ?? "unknown")} · ${String(source.bytes ?? "?")} bytes · read ${String(source.retrieved_utc ?? "?")}`,
+    `ran in: ${where}`,
+    `  program sha256 ${run.code_sha256}${run.code_ref ? ` (${run.code_ref})` : ""}`,
+    `records: ${r.records ?? 0}${days}`,
+    r.intact
+      ? `chain: INTACT${r.head_hash ? ` · head ${r.head_hash}` : " · empty ledger"}`
+      : `chain: BROKEN at record ${r.first_bad_index ?? "?"} (counting from 0): ${r.problem ?? "no reason given"}`,
+    "",
+    run.limitations,
+  ];
+  return lines.join("\n");
 }
